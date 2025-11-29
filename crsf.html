@@ -1,0 +1,1047 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CRSF Monitor</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #1e3c72 0%, #2a5298 100%);
+            color: #fff;
+            padding: 10px;
+            height: 100vh;
+            overflow: hidden;
+        }
+
+        .container {
+            max-width: 100%;
+            height: 100%;
+            display: flex;
+            flex-direction: column;
+        }
+
+        h1 {
+            text-align: center;
+            margin-bottom: 10px;
+            text-shadow: 2px 2px 4px rgba(0,0,0,0.3);
+            font-size: 24px;
+        }
+
+        .connection-panel {
+            background: rgba(255, 255, 255, 0.1);
+            border-radius: 8px;
+            padding: 10px 15px;
+            margin-bottom: 10px;
+            backdrop-filter: blur(10px);
+        }
+
+        .btn {
+            background: #4CAF50;
+            color: white;
+            border: none;
+            padding: 8px 20px;
+            font-size: 14px;
+            border-radius: 5px;
+            cursor: pointer;
+            transition: all 0.3s;
+            margin-right: 10px;
+        }
+
+        .btn:hover {
+            background: #45a049;
+            transform: translateY(-2px);
+            box-shadow: 0 4px 8px rgba(0,0,0,0.2);
+        }
+
+        .btn:disabled {
+            background: #666;
+            cursor: not-allowed;
+            transform: none;
+        }
+
+        .btn-disconnect {
+            background: #f44336;
+        }
+
+        .btn-disconnect:hover {
+            background: #da190b;
+        }
+
+        .status {
+            display: inline-block;
+            margin-left: 20px;
+            padding: 6px 12px;
+            border-radius: 5px;
+            background: rgba(0,0,0,0.2);
+            font-size: 14px;
+        }
+
+        .status.connected {
+            background: rgba(76, 175, 80, 0.3);
+        }
+
+        .main-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr 1fr;
+            grid-template-rows: 1fr; /* одна строка на всю доступную высоту */
+            gap: 10px;
+            flex: 1;
+            overflow: hidden;
+        }
+
+        .panel {
+            background: rgba(255, 255, 255, 0.1);
+            border-radius: 8px;
+            padding: 12px;
+            backdrop-filter: blur(10px);
+            display: flex;
+            flex-direction: column;
+        }
+
+        /* Разрешаем панелям сжиматься по высоте внутри грида,
+           чтобы высота строки ограничивалась окном, а не контентом */
+        .main-grid > .panel {
+            min-height: 0;
+        }
+
+        .panel h2 {
+            margin-bottom: 10px;
+            font-size: 16px;
+            border-bottom: 2px solid rgba(255,255,255,0.3);
+            padding-bottom: 6px;
+        }
+
+        .sticks-container {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 15px;
+            flex: 1;
+        }
+
+        .stick-wrapper {
+            text-align: center;
+        }
+
+        .stick-label {
+            font-size: 12px;
+            margin-bottom: 6px;
+            font-weight: bold;
+        }
+
+        .stick-area {
+            width: 150px;
+            height: 150px;
+            background: rgba(0, 0, 0, 0.3);
+            border: 2px solid rgba(255, 255, 255, 0.3);
+            border-radius: 8px;
+            position: relative;
+            margin: 0 auto;
+        }
+
+        .stick-center {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            width: 2px;
+            height: 2px;
+            background: rgba(255, 255, 255, 0.3);
+            transform: translate(-50%, -50%);
+        }
+
+        .stick-center::before,
+        .stick-center::after {
+            content: '';
+            position: absolute;
+            background: rgba(255, 255, 255, 0.2);
+        }
+
+        .stick-center::before {
+            width: 150px;
+            height: 1px;
+            top: 0;
+            left: -75px;
+        }
+
+        .stick-center::after {
+            width: 1px;
+            height: 150px;
+            left: 0;
+            top: -75px;
+        }
+
+        .stick {
+            position: absolute;
+            width: 24px;
+            height: 24px;
+            background: #4CAF50;
+            border: 2px solid #fff;
+            border-radius: 50%;
+            transform: translate(-50%, -50%);
+            box-shadow: 0 0 8px rgba(76, 175, 80, 0.5);
+        }
+
+        .stick-value {
+            margin-top: 6px;
+            font-size: 10px;
+            color: rgba(255, 255, 255, 0.8);
+        }
+
+        .slider-container {
+            margin-bottom: 8px;
+        }
+
+        .slider-label {
+            display: flex;
+            justify-content: space-between;
+            margin-bottom: 4px;
+            font-size: 11px;
+        }
+
+        .slider-track {
+            width: 100%;
+            height: 20px;
+            background: rgba(0, 0, 0, 0.3);
+            border-radius: 10px;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .slider-fill {
+            height: 100%;
+            background: linear-gradient(90deg, #4CAF50, #8BC34A);
+            border-radius: 10px;
+            transition: width 0.05s;
+            display: flex;
+            align-items: center;
+            justify-content: flex-end;
+            padding-right: 6px;
+            font-size: 10px;
+            font-weight: bold;
+        }
+
+        .link-quality {
+            display: flex;
+            gap: 10px;
+            justify-content: space-around;
+            padding: 10px;
+            background: rgba(0, 0, 0, 0.3);
+            border-radius: 6px;
+        }
+
+        .lq-item {
+            text-align: center;
+            flex: 1;
+        }
+
+        .lq-label {
+            font-size: 9px;
+            color: rgba(255, 255, 255, 0.6);
+            margin-bottom: 2px;
+        }
+
+        .lq-value {
+            font-size: 16px;
+            font-weight: bold;
+            color: #4CAF50;
+        }
+
+        .lq-value.warning {
+            color: #FF9800;
+        }
+
+        .lq-value.critical {
+            color: #f44336;
+        }
+
+        .switches-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr 1fr;
+            gap: 10px;
+            flex: 1;
+        }
+
+        .switch-item {
+            background: rgba(0, 0, 0, 0.3);
+            padding: 10px;
+            border-radius: 6px;
+            text-align: center;
+        }
+
+        .switch-name {
+            font-size: 11px;
+            margin-bottom: 8px;
+            font-weight: bold;
+        }
+
+        .switch-3pos {
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+        }
+
+        .switch-position {
+            height: 20px;
+            background: rgba(255, 255, 255, 0.1);
+            border-radius: 4px;
+            transition: all 0.1s;
+        }
+
+        .switch-position.active {
+            background: #4CAF50;
+            box-shadow: 0 0 8px rgba(76, 175, 80, 0.6);
+        }
+
+        .switch-2pos {
+            display: flex;
+            gap: 4px;
+            height: 30px;
+        }
+
+        .switch-2pos .switch-position {
+            flex: 1;
+            height: 100%;
+        }
+
+        .raw-data {
+            background: rgba(0, 0, 0, 0.4);
+            padding: 8px;
+            border-radius: 6px;
+            font-family: 'Courier New', monospace;
+            font-size: 9px;
+            line-height: 1.3;
+            overflow-y: auto;
+            flex: 1;
+        }
+
+        .raw-data-title {
+            font-size: 10px;
+            font-weight: bold;
+            margin-bottom: 6px;
+            color: #FFD700;
+        }
+
+        .knob-container {
+            display: flex;
+            justify-content: space-around;
+            margin-top: 10px;
+        }
+
+        .knob-wrapper {
+            text-align: center;
+        }
+
+        .knob {
+            width: 80px;
+            height: 80px;
+            background: rgba(0, 0, 0, 0.3);
+            border: 2px solid rgba(255, 255, 255, 0.3);
+            border-radius: 50%;
+            position: relative;
+            margin: 0 auto;
+        }
+
+        .knob-indicator {
+            position: absolute;
+            width: 3px;
+            height: 35px;
+            background: #4CAF50;
+            top: 5px;
+            left: 50%;
+            transform-origin: center 35px;
+            transform: translateX(-50%) rotate(0deg);
+            transition: transform 0.05s;
+            border-radius: 2px;
+        }
+
+        .knob-label {
+            font-size: 11px;
+            margin-bottom: 4px;
+            font-weight: bold;
+        }
+
+        .knob-value {
+            margin-top: 4px;
+            font-size: 10px;
+            color: rgba(255, 255, 255, 0.8);
+        }
+
+        .stats {
+            margin-top: 8px;
+            font-size: 10px;
+            color: rgba(255, 255, 255, 0.7);
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>CRSF Protocol Monitor</h1>
+        
+        <div class="connection-panel">
+            <button class="btn" id="connectBtn" onclick="connect()">Подключиться к UART</button>
+            <button class="btn btn-disconnect" id="disconnectBtn" onclick="disconnect()" disabled>Отключиться</button>
+            <span class="status" id="status">Не подключено</span>
+        </div>
+
+        <div class="main-grid">
+            <div class="panel">
+                <h2>Основные каналы управления</h2>
+                
+                <div class="sticks-container">
+                    <div class="stick-wrapper">
+                        <div class="stick-label">Газ / Рысканье</div>
+                        <div class="stick-area" id="leftStick">
+                            <div class="stick-center"></div>
+                            <div class="stick" id="leftStickDot"></div>
+                        </div>
+                        <div class="stick-value">
+                            Газ: <span id="throttleVal">0</span><br>
+                            Рысканье: <span id="yawVal">0</span>
+                        </div>
+                    </div>
+
+                    <div class="stick-wrapper">
+                        <div class="stick-label">Тангаж / Крен</div>
+                        <div class="stick-area" id="rightStick">
+                            <div class="stick-center"></div>
+                            <div class="stick" id="rightStickDot"></div>
+                        </div>
+                        <div class="stick-value">
+                            Тангаж: <span id="pitchVal">0</span><br>
+                            Крен: <span id="rollVal">0</span>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="knob-container">
+                    <div class="knob-wrapper">
+                        <div class="knob-label">CH11</div>
+                        <div class="knob">
+                            <div class="knob-indicator" id="knob11"></div>
+                        </div>
+                        <div class="knob-value" id="knob11Val">992</div>
+                    </div>
+                    <div class="knob-wrapper">
+                        <div class="knob-label">CH12</div>
+                        <div class="knob">
+                            <div class="knob-indicator" id="knob12"></div>
+                        </div>
+                        <div class="knob-value" id="knob12Val">992</div>
+                    </div>
+                </div>
+
+                <div class="stats">
+                    Пакетов получено: <span id="packetCount">0</span> | 
+                    Частота обновления: <span id="updateRate">0</span> Hz |
+                    Ошибок CRC: <span id="crcErrors">0</span>
+                </div>
+            </div>
+
+            <div class="panel">
+                <h2>Переключатели</h2>
+                <div class="switches-grid">
+                    <div class="switch-item">
+                        <div class="switch-name">CH5</div>
+                        <div class="switch-3pos" id="switch5">
+                            <div class="switch-position"></div>
+                            <div class="switch-position"></div>
+                            <div class="switch-position"></div>
+                        </div>
+                    </div>
+                    <div class="switch-item">
+                        <div class="switch-name">CH6</div>
+                        <div class="switch-3pos" id="switch6">
+                            <div class="switch-position"></div>
+                            <div class="switch-position"></div>
+                            <div class="switch-position"></div>
+                        </div>
+                    </div>
+                    <div class="switch-item">
+                        <div class="switch-name">CH7</div>
+                        <div class="switch-3pos" id="switch7">
+                            <div class="switch-position"></div>
+                            <div class="switch-position"></div>
+                            <div class="switch-position"></div>
+                        </div>
+                    </div>
+                    <div class="switch-item">
+                        <div class="switch-name">CH8</div>
+                        <div class="switch-3pos" id="switch8">
+                            <div class="switch-position"></div>
+                            <div class="switch-position"></div>
+                            <div class="switch-position"></div>
+                        </div>
+                    </div>
+                    <div class="switch-item">
+                        <div class="switch-name">CH9</div>
+                        <div class="switch-3pos" id="switch9">
+                            <div class="switch-position"></div>
+                            <div class="switch-position"></div>
+                            <div class="switch-position"></div>
+                        </div>
+                    </div>
+                    <div class="switch-item">
+                        <div class="switch-name">CH10</div>
+                        <div class="switch-3pos" id="switch10">
+                            <div class="switch-position"></div>
+                            <div class="switch-position"></div>
+                            <div class="switch-position"></div>
+                        </div>
+                    </div>
+                </div>
+                
+                <div style="margin-top: 10px;">
+                    <div class="link-quality">
+                        <div class="lq-item">
+                            <div class="lq-label">LQ</div>
+                            <div class="lq-value" id="lqValue">--</div>
+                        </div>
+                        <div class="lq-item">
+                            <div class="lq-label">RSSI</div>
+                            <div class="lq-value" id="rssiValue">--</div>
+                        </div>
+                        <div class="lq-item">
+                            <div class="lq-label">SNR</div>
+                            <div class="lq-value" id="snrValue">--</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="panel">
+                <h2>Отладка (сырые данные)</h2>
+                <div class="raw-data" id="rawData">
+                    <div class="raw-data-title">Ожидание данных...</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let port = null;
+        let reader = null;
+        let isReading = false;
+        let buffer = new Uint8Array(0);
+        
+        // CRSF константы
+        const CRSF_SYNC = 0xC8;
+        const CRSF_FRAMETYPE_RC_CHANNELS_PACKED = 0x16;
+        const CRSF_FRAMETYPE_LINK_STATISTICS = 0x14;
+        const CRSF_FRAMETYPE_SUBSET_RC_CHANNELS_PACKED = 0x17;
+        const CRSF_CHANNEL_VALUE_MIN = 900;
+        const CRSF_CHANNEL_VALUE_MID = 1500;
+        const CRSF_CHANNEL_VALUE_MAX = 2100;
+        
+        // Статистика
+        let packetCount = 0;
+        let crcErrors = 0;
+        let lastUpdateTime = Date.now();
+        let updateCounter = 0;
+        const packetTypeStats = {}; // { [type]: { count, hz, windowStart, windowCount } }
+        
+        // Каналы (используем 16 для отладки, отображаем 12)
+        let channels = new Array(16).fill(CRSF_CHANNEL_VALUE_MID);
+        let lastLinkStats = null;
+        let lastPacketType = null;
+        let lastPacketTime = null;
+        
+        // Обновление отображения сырых данных и статистики
+        function updateRawData() {
+            const rawDataDiv = document.getElementById('rawData');
+            let html = '<div class="raw-data-title">═══ ВСЕ 16 КАНАЛОВ ═══</div>';
+
+            for (let i = 0; i < 16; i++) {
+                const value = channels[i];
+                const percent = ((value - CRSF_CHANNEL_VALUE_MIN) / (CRSF_CHANNEL_VALUE_MAX - CRSF_CHANNEL_VALUE_MIN) * 100).toFixed(1);
+                html += `CH${String(i + 1).padStart(2, ' ')}: ${String(value).padStart(4)} (${String(percent).padStart(5)}%)<br>`;
+            }
+
+            html += '<br><div class="raw-data-title">═══ LINK STATISTICS ═══</div>';
+            if (lastLinkStats) {
+                html += `Uplink RSSI 1: ${lastLinkStats.uplink_RSSI_1} (-${lastLinkStats.uplink_RSSI_1} dBm)<br>`;
+                html += `Uplink RSSI 2: ${lastLinkStats.uplink_RSSI_2} (-${lastLinkStats.uplink_RSSI_2} dBm)<br>`;
+                html += `Uplink LQ: ${lastLinkStats.uplink_Link_quality}%<br>`;
+                html += `Uplink SNR: ${lastLinkStats.uplink_SNR} dB<br>`;
+                html += `Active Antenna: ${lastLinkStats.active_antenna}<br>`;
+                html += `RF Mode: ${lastLinkStats.rf_Mode}<br>`;
+                html += `Uplink TX Power: ${lastLinkStats.uplink_TX_Power}<br>`;
+                html += `Downlink RSSI: ${lastLinkStats.downlink_RSSI} dBm<br>`;
+                html += `Downlink LQ: ${lastLinkStats.downlink_Link_quality}%<br>`;
+                html += `Downlink SNR: ${lastLinkStats.downlink_SNR} dB<br>`;
+            } else {
+                html += 'Нет данных<br>';
+            }
+
+            html += '<br><div class="raw-data-title">═══ ОБЩАЯ СТАТИСТИКА ═══</div>';
+            html += `Всего пакетов: ${packetCount}<br>`;
+            html += `Ошибок CRC: ${crcErrors}<br>`;
+            html += `Глобальная частота: ${document.getElementById('updateRate').textContent} Hz<br>`;
+
+            // Отдельно рейт пакетов с каналами (0x16 и 0x17)
+            html += '<br><div class="raw-data-title">═══ RC ПАКЕТЫ (КАНАЛЫ) ═══</div>';
+            const rcStat = packetTypeStats[CRSF_FRAMETYPE_RC_CHANNELS_PACKED] || {};
+            const subsetStat = packetTypeStats[CRSF_FRAMETYPE_SUBSET_RC_CHANNELS_PACKED] || {};
+            const rcHz = rcStat.hz || 0;
+            const subsetHz = subsetStat.hz || 0;
+            const rcCount = rcStat.count || 0;
+            const subsetCount = subsetStat.count || 0;
+            const totalRcHz = rcHz + subsetHz;
+            html += `RC_FULL (0x16): count=${rcCount}, Hz=${rcHz}<br>`;
+            html += `RC_SUBSET (0x17): count=${subsetCount}, Hz=${subsetHz}<br>`;
+            html += `RC_TOTAL: Hz=${totalRcHz}<br>`;
+
+            html += '<br><div class="raw-data-title">═══ ПАКЕТЫ ПО ТИПАМ ═══</div>';
+            const typeKeys = Object.keys(packetTypeStats);
+            if (typeKeys.length > 0) {
+                typeKeys
+                    .map(t => parseInt(t, 10))
+                    .sort((a, b) => a - b)
+                    .forEach(type => {
+                        const stat = packetTypeStats[type];
+                        const typeName = getPacketTypeName(type);
+                        const hz = stat && stat.hz != null ? stat.hz : 0;
+                        const count = stat && stat.count != null ? stat.count : 0;
+                        html += `0x${type.toString(16).toUpperCase().padStart(2, '0')} - ${typeName}: count=${count}, Hz=${hz}<br>`;
+                    });
+            } else {
+                html += 'Нет данных<br>';
+            }
+            
+            rawDataDiv.innerHTML = html;
+        }
+
+        // Обновление статистики по типам пакетов
+        function updatePacketTypeStats(type) {
+            const now = Date.now();
+            if (!packetTypeStats[type]) {
+                packetTypeStats[type] = {
+                    count: 0,
+                    hz: 0,
+                    windowStart: now,
+                    windowCount: 0,
+                };
+            }
+
+            const stat = packetTypeStats[type];
+            stat.count++;
+            stat.windowCount++;
+
+            if (now - stat.windowStart >= 1000) {
+                stat.hz = stat.windowCount;
+                stat.windowCount = 0;
+                stat.windowStart = now;
+            }
+        }
+        
+        // Получить имя типа пакета
+        function getPacketTypeName(type) {
+            const types = {
+                0x02: 'GPS',
+                0x07: 'VARIO_SENSOR',
+                0x08: 'BATTERY_SENSOR',
+                0x09: 'BARO_ALTITUDE',
+                0x0B: 'HEARTBEAT',
+                0x14: 'LINK_STATISTICS',
+                0x16: 'RC_CHANNELS_PACKED',
+                0x17: 'SUBSET_RC_CHANNELS_PACKED',
+                0x1C: 'LINK_STATISTICS_RX',
+                0x1D: 'LINK_STATISTICS_TX',
+                0x1E: 'ATTITUDE',
+                0x21: 'FLIGHT_MODE',
+                0x28: 'DEVICE_PING',
+                0x29: 'DEVICE_INFO',
+                0x2B: 'PARAM_SETTINGS_ENTRY',
+                0x2C: 'PARAM_READ',
+                0x2D: 'PARAM_WRITE',
+                0x32: 'COMMAND',
+                0x7A: 'MSP_REQ',
+                0x7B: 'MSP_RESP',
+                0x7C: 'MSP_WRITE',
+                0x7D: 'DISPLAYPORT_CMD',
+            };
+            return types[type] || 'UNKNOWN';
+        }
+        
+        // CRC8 расчет для CRSF
+        function crc8_dvb_s2(crc, data) {
+            for (let i = 0; i < data.length; i++) {
+                crc ^= data[i];
+                for (let j = 0; j < 8; j++) {
+                    if (crc & 0x80) {
+                        crc = ((crc << 1) ^ 0xD5) & 0xFF;
+                    } else {
+                        crc = (crc << 1) & 0xFF;
+                    }
+                }
+            }
+            return crc;
+        }
+        
+        // Парсинг RC каналов из CRSF пакета (16 каналов по 11 бит, LSB-first, как в CRSF wiki / Betaflight)
+        // Возвращает сырые значения 0..2047, которые далее масштабируются в 900-2100
+        function parseRCChannels(payload) {
+            const result = new Array(16).fill(1024);
+
+            if (!payload || payload.length < 22) {
+                return result;
+            }
+
+            for (let ch = 0; ch < 16; ch++) {
+                const bitIndex = ch * 11;
+                const byteIndex = Math.floor(bitIndex / 8);
+                const bitInByte = bitIndex % 8;
+
+                if (byteIndex + 2 >= payload.length) break;
+
+                let v =
+                    (payload[byteIndex]) |
+                    (payload[byteIndex + 1] << 8) |
+                    (payload[byteIndex + 2] << 16);
+
+                const value = (v >> bitInByte) & 0x7FF; // 11 бит (0..2047)
+                result[ch] = value;
+            }
+
+            return result;
+        }
+
+        // Применение SUBSET_RC_CHANNELS_PACKED (0x17) — частичное обновление каналов (например, 2 пакета по 8 каналов)
+        // payload: [config, packedData...]
+        function applySubsetRCChannels(payload) {
+            if (!payload || payload.length < 2) return;
+
+            const config = payload[0];
+            const startChannel = config & 0x1F;                 // нижние 5 бит: начальный канал
+            const bitsPerChannel = 10 + ((config >> 5) & 0x07); // верхние 3 бита: 10..13 бит
+
+            const bitsAvailable = (payload.length - 1) * 8;
+            const maxChannels = Math.max(0, 16 - startChannel);
+            const numChannels = Math.min(maxChannels, Math.floor(bitsAvailable / bitsPerChannel));
+
+            for (let i = 0; i < numChannels; i++) {
+                const bitIndex = i * bitsPerChannel;
+                const byteIndex = 1 + Math.floor(bitIndex / 8);
+                const bitInByte = bitIndex % 8;
+
+                if (byteIndex + 2 >= payload.length) break;
+
+                let v =
+                    (payload[byteIndex]) |
+                    (payload[byteIndex + 1] << 8) |
+                    (payload[byteIndex + 2] << 16);
+
+                const mask = (1 << bitsPerChannel) - 1; // максимум для этого фрейма
+                const rawValue = (v >> bitInByte) & mask; // 0..mask
+
+                const chIndex = startChannel + i;
+                if (chIndex >= 0 && chIndex < 16) {
+                    // Масштабируем в визуальный диапазон 900-2100
+                    const scaled = CRSF_CHANNEL_VALUE_MIN + (rawValue * (CRSF_CHANNEL_VALUE_MAX - CRSF_CHANNEL_VALUE_MIN) / mask);
+                    channels[chIndex] = Math.round(scaled);
+                }
+            }
+        }
+        
+        // Парсинг Link Statistics
+        function parseLinkStatistics(payload) {
+            return {
+                uplink_RSSI_1: payload[0],
+                uplink_RSSI_2: payload[1],
+                uplink_Link_quality: payload[2],
+                uplink_SNR: payload[3] > 127 ? payload[3] - 256 : payload[3],
+                active_antenna: payload[4],
+                rf_Mode: payload[5],
+                uplink_TX_Power: payload[6],
+                downlink_RSSI: payload[7],
+                downlink_Link_quality: payload[8],
+                downlink_SNR: payload[9] > 127 ? payload[9] - 256 : payload[9]
+            };
+        }
+        
+        // Обработка CRSF пакета
+        function processCRSFPacket(packet) {
+            if (packet.length < 4) return;
+            
+            const sync = packet[0];
+            const length = packet[1];
+            const type = packet[2];
+            
+            if (sync !== CRSF_SYNC) return;
+            if (packet.length < length + 2) return;
+            
+            const payload = packet.slice(2, length + 1);
+            const receivedCRC = packet[length + 1];
+            const calculatedCRC = crc8_dvb_s2(0, payload);
+            
+            if (receivedCRC !== calculatedCRC) {
+                crcErrors++;
+                document.getElementById('crcErrors').textContent = crcErrors;
+                return;
+            }
+            
+            packetCount++;
+            document.getElementById('packetCount').textContent = packetCount;
+            
+            // Обновление частоты
+            updateCounter++;
+            const now = Date.now();
+            if (now - lastUpdateTime >= 1000) {
+                document.getElementById('updateRate').textContent = updateCounter;
+                updateCounter = 0;
+                lastUpdateTime = now;
+            }
+            
+            // Сохраняем информацию о пакете
+            lastPacketType = type;
+            lastPacketTime = Date.now();
+            updatePacketTypeStats(type);
+            
+            if (type === CRSF_FRAMETYPE_RC_CHANNELS_PACKED) {
+                const decodedRaw = parseRCChannels(payload.slice(1)); // 0..2047
+                for (let i = 0; i < 16; i++) {
+                    const raw = decodedRaw[i];
+                    const clamped = Math.max(0, Math.min(2047, raw));
+                    const scaled = CRSF_CHANNEL_VALUE_MIN + (clamped * (CRSF_CHANNEL_VALUE_MAX - CRSF_CHANNEL_VALUE_MIN) / 2047);
+                    channels[i] = Math.round(scaled);
+                }
+                updateUI();
+            } else if (type === CRSF_FRAMETYPE_SUBSET_RC_CHANNELS_PACKED) {
+                applySubsetRCChannels(payload.slice(1));
+                updateUI();
+            } else if (type === CRSF_FRAMETYPE_LINK_STATISTICS) {
+                const stats = parseLinkStatistics(payload.slice(1));
+                lastLinkStats = stats;
+                updateLinkQuality(stats);
+                updateRawData();
+            } else {
+                const typeName = getPacketTypeName(type);
+                if (typeName === 'UNKNOWN') {
+                    console.log('CRSF unknown packet', {
+                        type: '0x' + type.toString(16).toUpperCase().padStart(2, '0'),
+                        length,
+                        payload: Array.from(payload),
+                    });
+                }
+                // Обновляем отладку для других пакетов
+                updateRawData();
+            }
+        }
+        
+        // Обновление UI
+        function updateUI() {
+            // CH3 - газ (Y), CH4 - рысканье (X), CH2 - тангаж (Y), CH1 - крен (X)
+            updateStick('left', channels[3], channels[2]);  // X: Рысканье (CH4), Y: Газ (CH3)
+            updateStick('right', channels[0], channels[1]); // X: Крен (CH1), Y: Тангаж (CH2)
+            
+            // Обновление значений
+            document.getElementById('throttleVal').textContent = channels[2];
+            document.getElementById('yawVal').textContent = channels[3];
+            document.getElementById('pitchVal').textContent = channels[1];
+            document.getElementById('rollVal').textContent = channels[0];
+            
+            // Обновление переключателей (все как 3-позиционные)
+            updateSwitch(4, 3);  // CH5 - 3 позиции
+            updateSwitch(5, 3);  // CH6 - 3 позиции
+            updateSwitch(6, 3);  // CH7 - 3 позиции
+            updateSwitch(7, 3);  // CH8 - 3 позиции
+            updateSwitch(8, 3);  // CH9 - 3 позиции
+            updateSwitch(9, 3);  // CH10 - 3 позиции
+            
+            // Обновление крутилок (CH11, CH12)
+            updateKnob(10, channels[10]);
+            updateKnob(11, channels[11]);
+            
+            // Обновление сырых данных
+            updateRawData();
+        }
+        
+        // Обновление переключателя
+        function updateSwitch(channelIndex, positions) {
+            const value = channels[channelIndex];
+            const range = CRSF_CHANNEL_VALUE_MAX - CRSF_CHANNEL_VALUE_MIN;
+            const step = range / (positions - 1);
+            
+            let activePos = 0;
+            for (let i = 0; i < positions; i++) {
+                const posValue = CRSF_CHANNEL_VALUE_MIN + (step * i);
+                if (Math.abs(value - posValue) < step / 2) {
+                    activePos = i;
+                    break;
+                }
+            }
+            
+            const switchElement = document.getElementById(`switch${channelIndex + 1}`);
+            const posElements = switchElement.querySelectorAll('.switch-position');
+            posElements.forEach((el, idx) => {
+                if (idx === activePos) {
+                    el.classList.add('active');
+                } else {
+                    el.classList.remove('active');
+                }
+            });
+        }
+        
+        // Обновление крутилки
+        function updateKnob(channelIndex, value) {
+            const percent = (value - CRSF_CHANNEL_VALUE_MIN) / (CRSF_CHANNEL_VALUE_MAX - CRSF_CHANNEL_VALUE_MIN);
+            const angle = (percent * 270) - 135; // От -135° до +135°
+            
+            document.getElementById(`knob${channelIndex + 1}`).style.transform = `translateX(-50%) rotate(${angle}deg)`;
+            document.getElementById(`knob${channelIndex + 1}Val`).textContent = value;
+        }
+        
+        // Обновление позиции стика
+        function updateStick(stick, xChannel, yChannel) {
+            const xPercent = (xChannel - CRSF_CHANNEL_VALUE_MIN) / (CRSF_CHANNEL_VALUE_MAX - CRSF_CHANNEL_VALUE_MIN);
+            const yPercent = 1 - ((yChannel - CRSF_CHANNEL_VALUE_MIN) / (CRSF_CHANNEL_VALUE_MAX - CRSF_CHANNEL_VALUE_MIN));
+            
+            const x = xPercent * 150;
+            const y = yPercent * 150;
+            
+            const dot = document.getElementById(stick + 'StickDot');
+            dot.style.left = x + 'px';
+            dot.style.top = y + 'px';
+        }
+        
+        // Обновление качество связи
+        function updateLinkQuality(stats) {
+            const lqElement = document.getElementById('lqValue');
+            const rssiElement = document.getElementById('rssiValue');
+            const snrElement = document.getElementById('snrValue');
+            
+            const lq = stats.uplink_Link_quality;
+            const rssi = -stats.uplink_RSSI_1;
+            const snr = stats.uplink_SNR;
+            
+            lqElement.textContent = lq + '%';
+            rssiElement.textContent = rssi;
+            snrElement.textContent = snr;
+            
+            // Цветовая индикация LQ
+            lqElement.className = 'lq-value';
+            if (lq < 50) lqElement.classList.add('critical');
+            else if (lq < 80) lqElement.classList.add('warning');
+            
+            // Цветовая индикация RSSI
+            rssiElement.className = 'lq-value';
+            if (rssi < -100) rssiElement.classList.add('critical');
+            else if (rssi < -80) rssiElement.classList.add('warning');
+            
+            // Цветовая индикация SNR
+            snrElement.className = 'lq-value';
+            if (snr < 0) snrElement.classList.add('critical');
+            else if (snr < 5) snrElement.classList.add('warning');
+        }
+        
+        // Чтение данных из порта
+        async function readLoop() {
+            while (isReading && port.readable) {
+                try {
+                    reader = port.readable.getReader();
+                    
+                    while (true) {
+                        const { value, done } = await reader.read();
+                        if (done) break;
+                        
+                        // Добавляем новые данные в буфер
+                        const newBuffer = new Uint8Array(buffer.length + value.length);
+                        newBuffer.set(buffer);
+                        newBuffer.set(value, buffer.length);
+                        buffer = newBuffer;
+                        
+                        // Ищем и обрабатываем пакеты
+                        while (buffer.length >= 4) {
+                            // Ищем синхробайт
+                            let syncIndex = -1;
+                            for (let i = 0; i < buffer.length; i++) {
+                                if (buffer[i] === CRSF_SYNC) {
+                                    syncIndex = i;
+                                    break;
+                                }
+                            }
+                            
+                            if (syncIndex === -1) {
+                                buffer = new Uint8Array(0);
+                                break;
+                            }
+                            
+                            if (syncIndex > 0) {
+                                buffer = buffer.slice(syncIndex);
+                            }
+                            
+                            if (buffer.length < 4) break;
+                            
+                            const length = buffer[1];
+                            const packetLength = length + 2;
+                            
+                            if (buffer.length < packetLength) break;
+                            
+                            const packet = buffer.slice(0, packetLength);
+                            processCRSFPacket(packet);
+                            
+                            buffer = buffer.slice(packetLength);
+                        }
+                    }
+                } catch (error) {
+                    console.error('Ошибка чтения:', error);
+                } finally {
+                    if (reader) {
+                        reader.releaseLock();
+                        reader = null;
+                    }
+                }
+            }
+        }
+        
+        // Подключение к порту
+        async function connect() {
+            try {
+                port = await navigator.serial.requestPort();
+                await port.open({ baudRate: 420000 });
+                
+                isReading = true;
+                document.getElementById('connectBtn').disabled = true;
+                document.getElementById('disconnectBtn').disabled = false;
+                document.getElementById('status').textContent = 'Подключено (420000 baud)';
+                document.getElementById('status').classList.add('connected');
+                
+                readLoop();
+            } catch (error) {
+                console.error('Ошибка подключения:', error);
+                alert('Ошибка подключения: ' + error.message);
+            }
+        }
+        
+        // Отключение от порта
+        async function disconnect() {
+            isReading = false;
+            
+            if (reader) {
+                await reader.cancel();
+                reader = null;
+            }
+            
+            if (port) {
+                await port.close();
+                port = null;
+            }
+            
+            document.getElementById('connectBtn').disabled = false;
+            document.getElementById('disconnectBtn').disabled = true;
+            document.getElementById('status').textContent = 'Не подключено';
+            document.getElementById('status').classList.remove('connected');
+        }
+        
+        // Инициализация при загрузке
+        window.addEventListener('load', () => {
+            updateUI();
+        });
+    </script>
+</body>
+</html>
